@@ -250,7 +250,11 @@ func extractTarBz2(r io.Reader, dir, want string) error {
 		if h.Typeflag != tar.TypeReg || !strings.Contains(path.Base(h.Name), want) {
 			continue
 		}
-		if err := writeLib(filepath.Join(dir, path.Base(h.Name)), tr); err != nil {
+		dest, ok := libDest(dir, h.Name)
+		if !ok {
+			continue
+		}
+		if err := writeLib(dest, tr); err != nil {
 			return err
 		}
 	}
@@ -267,21 +271,32 @@ func extractZipLibs(file, dir string) error {
 		return err
 	}
 	for _, f := range zr.File {
-		name := path.Base(f.Name)
-		if f.FileInfo().IsDir() || !strings.Contains(name, ".so") {
+		dest, ok := libDest(dir, f.Name)
+		if f.FileInfo().IsDir() || !ok || !strings.Contains(filepath.Base(dest), ".so") {
 			continue
 		}
 		rc, err := f.Open()
 		if err != nil {
 			return err
 		}
-		err = writeLib(filepath.Join(dir, name), rc)
+		err = writeLib(dest, rc)
 		rc.Close()
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// libDest is where an archive entry is written: directly inside dir, whatever folders
+// the entry's name contains.
+func libDest(dir, entry string) (string, bool) {
+	name := filepath.Base(filepath.FromSlash(entry))
+	dest := filepath.Join(dir, name)
+	if name == "." || name == ".." || name == string(os.PathSeparator) || !strings.HasPrefix(dest, filepath.Clean(dir)+string(os.PathSeparator)) {
+		return "", false
+	}
+	return dest, true
 }
 
 func writeLib(dest string, r io.Reader) error {

@@ -928,6 +928,10 @@ func (s *Server) voiceClips(w http.ResponseWriter, r *http.Request) {
 		var okName, okVoice bool
 		to, okName = cleanName(r.FormValue("to"))
 		toID, okVoice = s.voiceID(to)
+		if okVoice {
+			// Use the stored name, not the submitted text, to build paths.
+			okVoice = s.lab.db.QueryRow("select name from voices where id=?", toID).Scan(&to) == nil
+		}
 		if !okName || !okVoice || to == name {
 			s.fail(w, r, 400, "Choose the voice to move the clips to.")
 			return
