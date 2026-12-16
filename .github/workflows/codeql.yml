@@ -18,13 +18,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [go, actions]
+        include:
+          - language: go
+            build-mode: manual
+          - language: actions
+            build-mode: none
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
-          build-mode: none
+          build-mode: ${{ matrix.build-mode }}
+      - name: Build
+        if: matrix.language == 'go'
+        run: CGO_ENABLED=0 go build .
       - uses: github/codeql-action/analyze@v3
         with:
           category: /language:${{ matrix.language }}

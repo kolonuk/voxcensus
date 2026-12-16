@@ -36,8 +36,9 @@ RUN LIBS="$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux)/lib
  && CGO_ENABLED=0 go build -trimpath -o /out/voxcensus . \
  && CGO_ENABLED=1 go build -trimpath -o /out/voxcensus-worker ./cmd/worker
 
+# The container runs as root so that existing mounted /data and /voices folders keep working.
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl \
+RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/voxcensus /out/voxcensus-worker /usr/local/bin/
 COPY --from=models /models /models
