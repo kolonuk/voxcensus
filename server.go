@@ -960,6 +960,10 @@ func (s *Server) voiceClips(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			dest := filepath.Join(s.lab.cfg.VoicesDir, to, filepath.Base(path))
+			if !strings.HasPrefix(dest, filepath.Clean(s.lab.cfg.VoicesDir)+string(os.PathSeparator)) {
+				failed++
+				continue
+			}
 			_ = os.MkdirAll(filepath.Dir(dest), 0o755)
 			if err := os.Rename(path, dest); err != nil {
 				failed++
