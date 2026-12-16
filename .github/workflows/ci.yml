@@ -1,17 +1,71 @@
-# Build the CPU image (which runs the tests) on every pull request, without publishing it.
+# Checks that run on every pull request and every push to main, and weekly so that
+# newly published vulnerabilities in dependencies and the base image are noticed.
 name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  go:
+    name: Go checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+      - name: Formatting
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Vet
+        run: CGO_ENABLED=0 go vet .
+      - name: Tests
+        run: CGO_ENABLED=1 go test -race .
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest .
+      - name: Known vulnerabilities in dependencies
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest .
+
+  trivy-repo:
+    name: Trivy (source, secrets, Dockerfile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  image:
+    name: Build and scan the image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - name: Build (the tests run inside the build)
+        uses: docker/build-push-action@v6
         with:
           context: .
+          load: true
           push: false
+          tags: voxcensus:ci
           cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: voxcensus:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
